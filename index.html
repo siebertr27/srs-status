@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siebert Status</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f3ee;color:#22201c;font-family:Georgia,'Times New Roman',serif;line-height:1.5}
+header{border-bottom:1px solid #d8d2c6;padding:22px 24px 14px;max-width:820px;margin:0 auto}
+.mast{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px}
+h1{font-size:30px;margin:0;font-weight:700;letter-spacing:.3px}
+h1 span{font-style:italic;font-weight:400;color:#6b665e}
+.updated{font-family:Helvetica,Arial,sans-serif;font-size:12.5px;color:#6b665e}
+main{max-width:820px;margin:0 auto;padding:8px 24px 30px}
+nav{display:flex;gap:18px;font-family:Helvetica,Arial,sans-serif;font-size:13px;padding:10px 0 14px;border-bottom:1px solid #d8d2c6;margin-bottom:18px}
+nav a{text-decoration:none;color:#6b665e}
+nav a:hover{color:#22201c}
+h2{font-size:19px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid #d8d2c6}
+table{width:100%;border-collapse:collapse;background:#fff;font-family:Helvetica,Arial,sans-serif;font-size:14px}
+th{text-align:left;font-size:12px;letter-spacing:.4px;text-transform:uppercase;color:#6b665e;border-bottom:1px solid #d8d2c6;padding:8px 10px;font-weight:600}
+td{border-bottom:1px solid #eee7db;padding:10px;vertical-align:top}
+tr:last-child td{border-bottom:none}
+.st{font-weight:700;letter-spacing:.5px}
+.ok .st{color:#1a7f37}
+.down .st{color:#c0392b}
+.stale .st{color:#b8860b}
+.mut{color:#6b665e;font-size:12.5px}
+.banner{border:1px solid #d8d2c6;background:#fff;padding:16px 20px;margin:16px 0 6px}
+.banner h3{margin:0 0 4px;font-size:17px}
+.banner.ok h3{color:#1a7f37}
+.banner.down h3{color:#c0392b}
+.banner.stale h3{color:#b8860b}
+.banner p{margin:0;color:#6b665e;font-family:Helvetica,Arial,sans-serif;font-size:13.5px}
+footer{max-width:820px;margin:0 auto;padding:0 24px 40px;color:#6b665e;font-family:Helvetica,Arial,sans-serif;font-size:12.5px}
+</style>
+</head>
+<body>
+<header><div class="mast"><h1>Siebert <span>Status</span></h1><div class="updated" id="updated"></div></div></header>
+<main>
+<nav><a href="#network">Network</a><a href="#servers">Servers</a></nav>
+<div class="banner" id="banner"><h3>Checking</h3><p></p></div>
+<section id="network"><h2>Network</h2>
+<table><thead><tr><th>Name</th><th>Status</th><th>Ping</th><th>24h uptime</th><th>Last check</th></tr></thead><tbody id="net-rows"></tbody></table>
+</section>
+<section id="servers"><h2>Servers</h2>
+<table><thead><tr><th>Name</th><th>Status</th><th>Ping</th><th>24h uptime</th><th>Last check</th></tr></thead><tbody id="srv-rows"></tbody></table>
+</section>
+</main>
+<footer>Reported by the LAN agent every minute. A row gone stale means the agent stopped checking in.</footer>
+<script>
+var NET = ["internet","gateway","u6-pro","uap-ac-lite","us8-60w"];
+function ago(iso){ if(!iso) return ""; var s=Math.floor((Date.now()-new Date(iso).getTime())/1000);
+ if(s<90) return s+"s ago"; if(s<5400) return Math.round(s/60)+"m ago"; if(s<172800) return Math.round(s/3600)+"h ago"; return Math.round(s/86400)+"d ago"; }
+function ms(v){ return (v===0||v) ? v+" ms" : "—"; }
+function up(v){ return (v===null||v===undefined) ? "—" : v+"%"; }
+function row(h,d){ var cls = d.ok ? "ok" : "down";
+ return '<tr class="'+cls+'"><td>'+h+'</td><td class="st">'+(d.ok?"UP":"DOWN")+'</td><td>'+ms(d.latency_ms)+'</td><td>'+up(d.uptime24)+'</td><td class="mut">'+ago(d.checked_at)+'</td></tr>'; }
+function render(){
+ fetch("/api/status").then(function(r){return r.json();}).then(function(j){
+  var hosts=j.hosts||{}, names=Object.keys(hosts);
+  document.getElementById("updated").textContent="updated "+ago(j.generated_at);
+  var b=document.getElementById("banner");
+  var stale = !j.generated_at || (Date.now()-new Date(j.generated_at).getTime())>6*60*1000;
+  var down = names.filter(function(n){return !hosts[n].ok;});
+  if(!names.length){ b.className="banner stale"; b.querySelector("h3").textContent="Waiting for first report"; b.querySelector("p").textContent="Nothing has reported yet. The LAN agent needs to run once."; }
+  else if(stale){ b.className="banner stale"; b.querySelector("h3").textContent="Status data is stale"; b.querySelector("p").textContent="Last report "+ago(j.generated_at)+". The agent may be stopped or the WAN is down."; }
+  else if(down.length){ b.className="banner down"; b.querySelector("h3").textContent=down.length+" down: "+down.join(", "); b.querySelector("p").textContent="Everything else is responding normally."; }
+  else { b.className="banner ok"; b.querySelector("h3").textContent="All systems operational"; b.querySelector("p").textContent="WAN and every listed host answered the last check."; }
+  var net=document.getElementById("net-rows"), srv=document.getElementById("srv-rows");
+  net.innerHTML=""; srv.innerHTML="";
+  names.sort().forEach(function(n){ var html=row(n,hosts[n]);
+   if(NET.indexOf(n)>-1) net.innerHTML+=html; else srv.innerHTML+=html; });
+ }).catch(function(e){
+  var b=document.getElementById("banner"); b.className="banner stale";
+  b.querySelector("h3").textContent="Could not load status"; b.querySelector("p").textContent=String(e);
+ });
+}
+render(); setInterval(render, 60000);
+</script>
+</body>
+</html>
