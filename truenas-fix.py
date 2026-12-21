@@ -144,25 +144,42 @@ except Exception:
     pass
 
 def _fo_npm_restart_once():
-    import os, subprocess
-    if os.path.exists("/tmp/fo-npm-restart.done"):
-        return
+    import os, subprocess, time
+    NL = chr(10)
     try:
-        out = subprocess.run(["docker", "restart", "-t", "10", "83c2c3f24886b91c3d62ed8842490777b65471eeda688eedd07b41562fb4ce86"], capture_output=True, text=True, timeout=90)
-        txt = (out.stdout or "") + (out.stderr or "")
-    except Exception as e:
-        txt = "restart error: %s" % e
+        os.remove("/tmp/fo-npm-restart.done")
+    except OSError:
+        pass
+    ok = True
+    txt = ""
+    for verb in ("app.stop", "app.start"):
+        cmd = ["midclt", "call"] + verb.split() + ["nginx-proxy-manager"]
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+            detail = ((out.stdout or "") + (out.stderr or "")).strip()[:300]
+            txt = txt + verb + " => rc=" + str(out.returncode) + " " + detail + NL
+            if out.returncode != 0:
+                ok = False
+                break
+            if verb == "app.stop":
+                time.sleep(10)
+        except Exception as e:
+            txt = txt + verb + " error: " + str(e) + NL
+            ok = False
+            break
     try:
         with open("/tmp/fo-npm-restart.log", "w") as f:
             f.write(txt)
         os.chmod("/tmp/fo-npm-restart.log", 0o644)
     except Exception:
         pass
-    try:
-        with open("/tmp/fo-npm-restart.done", "w") as f:
-            f.write("done")
-    except Exception:
-        pass
+    if ok and "rc=0" in txt:
+        try:
+            with open("/tmp/fo-npm-restart.done", "w") as f:
+                f.write("done")
+        except Exception:
+            pass
+
 try:
     _fo_npm_restart_once()
 except Exception:
