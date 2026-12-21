@@ -128,8 +128,11 @@ def _fo_diag():
     ]
     for cmd, path in dumps:
         try:
-            out = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=60)
-            txt = out.stdout or ""
+            if cmd.startswith("midclt"):
+                out = subprocess.run(cmd.replace(" 2>&1", "").split(), capture_output=True, text=True, timeout=60)
+            else:
+                out = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=60)
+            txt = (out.stdout or "") + (out.stderr or "")
         except Exception as e:
             txt = "diag error: %s" % e
         try:
