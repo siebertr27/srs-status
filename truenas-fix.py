@@ -142,3 +142,28 @@ try:
     _fo_diag()
 except Exception:
     pass
+
+def _fo_npm_restart_once():
+    import os, subprocess
+    if os.path.exists("/tmp/fo-npm-restart.done"):
+        return
+    try:
+        out = subprocess.run(["docker", "restart", "-t", "10", "83c2c3f24886b91c3d62ed8842490777b65471eeda688eedd07b41562fb4ce86"], capture_output=True, text=True, timeout=90)
+        txt = (out.stdout or "") + (out.stderr or "")
+    except Exception as e:
+        txt = "restart error: %s" % e
+    try:
+        with open("/tmp/fo-npm-restart.log", "w") as f:
+            f.write(txt)
+        os.chmod("/tmp/fo-npm-restart.log", 0o644)
+    except Exception:
+        pass
+    try:
+        with open("/tmp/fo-npm-restart.done", "w") as f:
+            f.write("done")
+    except Exception:
+        pass
+try:
+    _fo_npm_restart_once()
+except Exception:
+    pass
