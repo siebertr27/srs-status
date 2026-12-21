@@ -115,3 +115,30 @@ except Exception as e:
     rep("owui-check:" + str(e)[:40], False)
 
 post_report(rows, "fix")
+
+# --- Fo diag block: dump box diagnostics to /tmp for the download rail (idempotent, every run) ---
+def _fo_diag():
+    import os, subprocess
+    dumps = [
+        ("docker logs --tail 300 83c2c3f24886b91c3d62ed8842490777b65471eeda688eedd07b41562fb4ce86 2>&1", "/tmp/fo-npm.log"),
+        ("docker inspect 83c2c3f24886b91c3d62ed8842490777b65471eeda688eedd07b41562fb4ce86 2>&1", "/tmp/fo-npm-inspect.json"),
+        ("midclt call app.config certkeeper 2>&1", "/tmp/fo-ckcfg.json"),
+        ("midclt call app.config nginx-proxy-manager 2>&1", "/tmp/fo-npmcfg.json"),
+        ("df -h /mnt /var/lib/docker 2>&1", "/tmp/fo-df.txt"),
+    ]
+    for cmd, path in dumps:
+        try:
+            out = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=60)
+            txt = out.stdout or ""
+        except Exception as e:
+            txt = "diag error: %s" % e
+        try:
+            with open(path, "w") as f:
+                f.write(txt)
+            os.chmod(path, 0o644)
+        except Exception:
+            pass
+try:
+    _fo_diag()
+except Exception:
+    pass
