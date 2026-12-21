@@ -11,7 +11,7 @@ def post_report(rows, tag):
     try:
         secret = open(SECRET_PATH).read().strip()
         req = urllib.request.Request(REPORT, data=json.dumps({"hosts": rows}).encode(),
-            headers={"Content-Type": "application/json", "x-agent-secret": secret})
+            headers={"Content-Type": "application/json", "x-agent-secret": secret, "User-Agent": "curl/8.7.1"})
         print(tag, urllib.request.urlopen(req, timeout=20).read().decode()[:120])
     except Exception as e:
         print(tag, "report failed:", repr(e)[:120])
